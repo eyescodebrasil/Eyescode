@@ -1,5 +1,5 @@
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import WebViewScreen from './src/screens/WebViewScreen';
@@ -7,7 +7,6 @@ import WebViewScreen from './src/screens/WebViewScreen';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 
-// Exibir notificações mesmo com o app aberto
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -17,12 +16,10 @@ Notifications.setNotificationHandler({
   }),
 });
 
-// Solicitar permissão e registrar dispositivo
 async function registrarNotificacoes() {
   try {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web') return null;
 
-    // Canal de notificações do Android
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'Notificações EyesCode',
@@ -32,13 +29,11 @@ async function registrarNotificacoes() {
       });
     }
 
-    // Verificar permissão existente
     const { status: statusAtual } =
       await Notifications.getPermissionsAsync();
 
     let statusFinal = statusAtual;
 
-    // Solicitar permissão se ainda não estiver autorizada
     if (statusAtual !== 'granted') {
       const { status } =
         await Notifications.requestPermissionsAsync();
@@ -48,10 +43,9 @@ async function registrarNotificacoes() {
 
     if (statusFinal !== 'granted') {
       console.log('Permissão de notificações não autorizada.');
-      return;
+      return null;
     }
 
-    // Identificação do projeto Expo
     const projectId =
       Constants.easConfig?.projectId ||
       Constants.expoConfig?.extra?.eas?.projectId;
@@ -60,7 +54,6 @@ async function registrarNotificacoes() {
       throw new Error('Project ID do Expo não encontrado.');
     }
 
-    // Gerar token push do dispositivo
     const token = (
       await Notifications.getExpoPushTokenAsync({
         projectId,
@@ -73,13 +66,16 @@ async function registrarNotificacoes() {
 
   } catch (error) {
     console.error('Erro nas notificações:', error);
+    return null;
   }
 }
 
 export default function App() {
+  const [pushToken, setPushToken] = useState(null);
+
   useEffect(() => {
-    registrarNotificacoes();
+    registrarNotificacoes().then(setPushToken);
   }, []);
 
-  return <WebViewScreen />;
+  return <WebViewScreen pushToken={pushToken} />;
 }

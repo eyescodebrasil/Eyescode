@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -26,7 +27,7 @@ function isInternalUrl(rawUrl) {
   }
 }
 
-export default function WebViewScreen() {
+export default function WebViewScreen({ pushToken }) {
   const webViewRef = useRef(null);
   const loadingTimeoutRef = useRef(null);
 
@@ -39,16 +40,46 @@ export default function WebViewScreen() {
 
   function startLoadingTimeout() {
     clearLoadingTimeout();
-    // Evita que a camada nativa cubra o site indefinidamente se o Android
-    // não disparar onLoadEnd em alguma navegação/redirect.
+
     loadingTimeoutRef.current = setTimeout(() => {
       setLoading(false);
       loadingTimeoutRef.current = null;
     }, 15000);
   }
+
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+
+  // Enviar token do Expo para o JavaScript do site
+  function enviarTokenParaSite() {
+    if (!pushToken || !webViewRef.current) return;
+
+    const tokenSeguro = JSON.stringify(pushToken);
+
+    const script = `
+      (function() {
+        window.__EYESCODE_PUSH_TOKEN = ${tokenSeguro};
+
+        window.dispatchEvent(
+          new CustomEvent('eyescodePushToken', {
+            detail: ${tokenSeguro}
+          })
+        );
+      })();
+
+      true;
+    `;
+
+    webViewRef.current.injectJavaScript(script);
+  }
+
+  // Reenviar quando o token chegar ou mudar
+  useEffect(() => {
+    if (pushToken) {
+      enviarTokenParaSite();
+    }
+  }, [pushToken]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -71,11 +102,15 @@ export default function WebViewScreen() {
   function handleNavigation(request) {
     const { url, isTopFrame } = request;
 
-    if (!url || url.startsWith('about:blank') || url.startsWith('data:') || url.startsWith('blob:')) {
+    if (
+      !url ||
+      url.startsWith('about:blank') ||
+      url.startsWith('data:') ||
+      url.startsWith('blob:')
+    ) {
       return true;
     }
 
-    // Permite conteúdo incorporado, como players e vídeos de terceiros.
     if (isTopFrame === false) {
       return true;
     }
@@ -84,15 +119,16 @@ export default function WebViewScreen() {
       return true;
     }
 
-    // Links externos abrem no navegador do aparelho.
     Linking.openURL(url).catch((error) => {
       console.warn('Não foi possível abrir o link externo:', error);
     });
+
     return false;
   }
 
   function handleOpenWindow(event) {
     const url = event?.nativeEvent?.targetUrl;
+
     if (url) {
       Linking.openURL(url).catch((error) => {
         console.warn('Não foi possível abrir a nova janela:', error);
@@ -110,6 +146,7 @@ export default function WebViewScreen() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <StatusBar barStyle="light-content" backgroundColor="#080b12" />
+
         <View style={styles.container}>
           <WebView
             ref={webViewRef}
@@ -119,41 +156,50 @@ export default function WebViewScreen() {
             originWhitelist={['https://*', 'http://*']}
             onShouldStartLoadWithRequest={handleNavigation}
             onOpenWindow={handleOpenWindow}
+
             onNavigationStateChange={(navigationState) => {
               setCanGoBack(navigationState.canGoBack);
             }}
+
             onLoadStart={() => {
               setLoading(true);
               setHasError(false);
               startLoadingTimeout();
             }}
+
             onLoadProgress={({ nativeEvent }) => {
-              // Alguns redirects no Android podem não encerrar corretamente
-              // o ciclo de carregamento; progresso alto libera a interface.
               if (nativeEvent.progress >= 0.9) {
                 setLoading(false);
                 clearLoadingTimeout();
               }
             }}
+
             onLoadEnd={() => {
               clearLoadingTimeout();
               setLoading(false);
+
+              // Entregar token após a página carregar
+              enviarTokenParaSite();
             }}
+
             onHttpError={({ nativeEvent }) => {
               console.warn(
                 'Erro HTTP na WebView:',
                 nativeEvent.statusCode,
                 nativeEvent.url
               );
+
               clearLoadingTimeout();
               setLoading(false);
             }}
+
             onError={({ nativeEvent }) => {
               console.warn('Erro na WebView:', nativeEvent);
               clearLoadingTimeout();
               setLoading(false);
               setHasError(true);
             }}
+
             javaScriptEnabled
             domStorageEnabled
             sharedCookiesEnabled
@@ -171,18 +217,26 @@ export default function WebViewScreen() {
           {loading && !hasError && (
             <View style={styles.loadingOverlay}>
               <ActivityIndicator size="large" color="#3b82f6" />
-              <Text style={styles.loadingText}>Carregando EyesCode...</Text>
+              <Text style={styles.loadingText}>
+                Carregando EyesCode...
+              </Text>
             </View>
           )}
 
           {hasError && (
             <View style={styles.errorOverlay}>
-              <Text style={styles.errorTitle}>Não foi possível conectar</Text>
+              <Text style={styles.errorTitle}>
+                Não foi possível conectar
+              </Text>
+
               <Text style={styles.errorText}>
                 Verifique sua conexão com a internet e tente novamente.
               </Text>
+
               <Pressable style={styles.retryButton} onPress={retryLoading}>
-                <Text style={styles.retryButtonText}>Tentar novamente</Text>
+                <Text style={styles.retryButtonText}>
+                  Tentar novamente
+                </Text>
               </Pressable>
             </View>
           )}
