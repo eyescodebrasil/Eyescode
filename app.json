@@ -4,12 +4,12 @@
     "slug": "app-eyescode",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "icon": "./assets/eyescode-app-icon.png",
+    "userInterfaceStyle": "dark",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#080b12"
     },
     "ios": {
       "supportsTablet": true
@@ -17,10 +17,9 @@
     "android": {
       "package": "br.com.eyescode.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#050812",
+        "foregroundImage": "./assets/eyescode-app-foreground.png",
+        "monochromeImage": "./assets/eyescode-app-monochrome.png"
       }
     },
     "web": {
@@ -31,6 +30,14 @@
       "eas": {
         "projectId": "fcacbd95-5cd0-472c-bc8a-af687034abe2"
       }
+    },
+    "androidStatusBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#080b12"
+    },
+    "androidNavigationBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#080b12"
     }
   }
 }
