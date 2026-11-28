@@ -28,6 +28,24 @@ function isInternalUrl(rawUrl) {
 
 export default function WebViewScreen() {
   const webViewRef = useRef(null);
+  const loadingTimeoutRef = useRef(null);
+
+  function clearLoadingTimeout() {
+    if (loadingTimeoutRef.current) {
+      clearTimeout(loadingTimeoutRef.current);
+      loadingTimeoutRef.current = null;
+    }
+  }
+
+  function startLoadingTimeout() {
+    clearLoadingTimeout();
+    // Evita que a camada nativa cubra o site indefinidamente se o Android
+    // não disparar onLoadEnd em alguma navegação/redirect.
+    loadingTimeoutRef.current = setTimeout(() => {
+      setLoading(false);
+      loadingTimeoutRef.current = null;
+    }, 15000);
+  }
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -44,7 +62,10 @@ export default function WebViewScreen() {
       }
     );
 
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      clearLoadingTimeout();
+    };
   }, [canGoBack]);
 
   function handleNavigation(request) {
@@ -103,9 +124,32 @@ export default function WebViewScreen() {
             onLoadStart={() => {
               setLoading(true);
               setHasError(false);
+              startLoadingTimeout();
             }}
-            onLoadEnd={() => setLoading(false)}
-            onError={() => {
+            onLoadProgress={({ nativeEvent }) => {
+              // Alguns redirects no Android podem não encerrar corretamente
+              // o ciclo de carregamento; progresso alto libera a interface.
+              if (nativeEvent.progress >= 0.9) {
+                setLoading(false);
+                clearLoadingTimeout();
+              }
+            }}
+            onLoadEnd={() => {
+              clearLoadingTimeout();
+              setLoading(false);
+            }}
+            onHttpError={({ nativeEvent }) => {
+              console.warn(
+                'Erro HTTP na WebView:',
+                nativeEvent.statusCode,
+                nativeEvent.url
+              );
+              clearLoadingTimeout();
+              setLoading(false);
+            }}
+            onError={({ nativeEvent }) => {
+              console.warn('Erro na WebView:', nativeEvent);
+              clearLoadingTimeout();
               setLoading(false);
               setHasError(true);
             }}
