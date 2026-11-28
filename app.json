@@ -1,8 +1,9 @@
+
 {
   "expo": {
     "name": "EyesCode",
     "slug": "app-eyescode",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/eyescode-app-icon.png",
     "userInterfaceStyle": "dark",
@@ -26,6 +27,15 @@
       "favicon": "./assets/favicon.png"
     },
     "description": "Aplicativo oficial EyesCode",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/eyescode-app-icon.png",
+          "color": "#1685ff"
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "fcacbd95-5cd0-472c-bc8a-af687034abe2"
