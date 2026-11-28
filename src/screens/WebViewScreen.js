@@ -114,6 +114,7 @@ export default function WebViewScreen() {
           <WebView
             ref={webViewRef}
             source={{ uri: HOME_URL }}
+            userAgent="Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 EyesCodeApp/1.0.0"
             style={styles.webView}
             originWhitelist={['https://*', 'http://*']}
             onShouldStartLoadWithRequest={handleNavigation}
