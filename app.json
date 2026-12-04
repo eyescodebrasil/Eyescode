@@ -4,7 +4,7 @@
     "name": "EyesCode",
     "slug": "app-eyescode",
     "scheme": "eyescode",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/eyescode-app-icon.png",
     "userInterfaceStyle": "dark",
