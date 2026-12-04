@@ -3,6 +3,7 @@
   "expo": {
     "name": "EyesCode",
     "slug": "app-eyescode",
+    "scheme": "eyescode",
     "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/eyescode-app-icon.png",
