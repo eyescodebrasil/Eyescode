@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "EyesCode",
@@ -28,7 +27,8 @@
           "color": "#1685ff"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {
