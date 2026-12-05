@@ -1,8 +1,9 @@
+
 {
   "expo": {
     "name": "EyesCode",
     "slug": "app-eyescode",
-    "version": "1.0.1",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/eyescode-app-icon.png",
     "userInterfaceStyle": "dark",
@@ -16,15 +17,7 @@
     },
     "android": {
       "package": "br.com.eyescode.app",
-      "googleServicesFile": "./google-services.json",
-      "adaptiveIcon": {
-        "backgroundColor": "#050812",
-        "foregroundImage": "./assets/eyescode-app-foreground.png",
-        "monochromeImage": "./assets/eyescode-app-monochrome.png"
-      }
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
+      "googleServicesFile": "./google-services.json"
     },
     "description": "Aplicativo oficial EyesCode",
     "plugins": [
