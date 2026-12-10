@@ -7,7 +7,7 @@
     "icon": "./assets/eyescode-app-icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/eyescode-app-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#080b12"
     },

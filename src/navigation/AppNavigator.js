@@ -13,12 +13,15 @@ import {
 } from 'react-native-safe-area-context';
 
 import WebViewScreen from '../screens/WebViewScreen';
-import CreatorStudio from '../screens/CreatorStudio';
+
 
 export default function AppNavigator({ pushToken }) {
   const [screen, setScreen] = useState('home');
   const [session, setSession] = useState(null);
-
+const CreatorStudio =
+  screen === 'creator' ?
+  require('../screens/CreatorStudio').default :
+  null;
   // Receber sessão enviada pela WebView
   function handleSessionReceived(data) {
 

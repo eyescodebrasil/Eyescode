@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import {
   AudioSession,
+  registerGlobals,
 } from '@livekit/react-native';
 
 import {
@@ -33,7 +34,15 @@ import {
   encerrarLive,
 } from '../services/livekitService';
 
+let liveKitGlobalsRegistered = false;
 
+function inicializarLiveKit() {
+  if (liveKitGlobalsRegistered) return;
+  
+  registerGlobals();
+  
+  liveKitGlobalsRegistered = true;
+}
 export default function CreatorStudio({ session, onBack }) {
 
   const [titulo, setTitulo] = useState('');
@@ -124,9 +133,11 @@ if (Platform.OS === 'android') {
       );
 
 
-      // 3. Criar sala LiveKit
+// 3. Inicializar ambiente WebRTC
+inicializarLiveKit();
 
-      room = new Room();
+// 4. Criar sala LiveKit
+room = new Room();
 
       roomRef.current = room;
 // ==========================================
