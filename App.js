@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import WebViewScreen from './src/screens/WebViewScreen';
+import AppNavigator from './src/navigation/AppNavigator';
 
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -77,5 +77,5 @@ export default function App() {
     registrarNotificacoes().then(setPushToken);
   }, []);
 
-  return <WebViewScreen pushToken={pushToken} />;
+  return <AppNavigator pushToken={pushToken} />;
 }

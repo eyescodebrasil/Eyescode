@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
+
 import {
   ActivityIndicator,
   BackHandler,
@@ -10,7 +11,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+import { Ionicons } from '@expo/vector-icons';
+
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
+
 import { WebView } from 'react-native-webview';
 
 const HOME_URL = 'https://eyescodebr.com/';
@@ -19,6 +27,7 @@ const INTERNAL_HOSTS = ['eyescodebr.com', 'eyescode.com.br'];
 function isInternalUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
+
     return INTERNAL_HOSTS.some(
       (host) => hostname === host || hostname.endsWith(`.${host}`)
     );
@@ -27,9 +36,13 @@ function isInternalUrl(rawUrl) {
   }
 }
 
-export default function WebViewScreen({ pushToken }) {
+export default function WebViewScreen({ pushToken, onOpenCreator }) {
   const webViewRef = useRef(null);
   const loadingTimeoutRef = useRef(null);
+
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
 
   function clearLoadingTimeout() {
     if (loadingTimeoutRef.current) {
@@ -47,11 +60,7 @@ export default function WebViewScreen({ pushToken }) {
     }, 15000);
   }
 
-  const [canGoBack, setCanGoBack] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
-
-  // Enviar token do Expo para o JavaScript do site
+  // Enviar token do Expo para o site
   function enviarTokenParaSite() {
     if (!pushToken || !webViewRef.current) return;
 
@@ -74,7 +83,6 @@ export default function WebViewScreen({ pushToken }) {
     webViewRef.current.injectJavaScript(script);
   }
 
-  // Reenviar quando o token chegar ou mudar
   useEffect(() => {
     if (pushToken) {
       enviarTokenParaSite();
@@ -89,6 +97,7 @@ export default function WebViewScreen({ pushToken }) {
           webViewRef.current.goBack();
           return true;
         }
+
         return false;
       }
     );
@@ -177,8 +186,6 @@ export default function WebViewScreen({ pushToken }) {
             onLoadEnd={() => {
               clearLoadingTimeout();
               setLoading(false);
-
-              // Entregar token após a página carregar
               enviarTokenParaSite();
             }}
 
@@ -214,9 +221,22 @@ export default function WebViewScreen({ pushToken }) {
             webviewDebuggingEnabled={__DEV__}
           />
 
+          {/* BOTÃO NATIVO CRIAR */}
+          <Pressable
+            style={styles.createButton}
+            onPress={onOpenCreator}
+          >
+            <Ionicons name="add" size={23} color="#ffffff" />
+
+            <Text style={styles.createButtonText}>
+              Criar
+            </Text>
+          </Pressable>
+
           {loading && !hasError && (
             <View style={styles.loadingOverlay}>
               <ActivityIndicator size="large" color="#3b82f6" />
+
               <Text style={styles.loadingText}>
                 Carregando EyesCode...
               </Text>
@@ -251,14 +271,39 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#080b12',
   },
+
   container: {
     flex: 1,
     backgroundColor: '#080b12',
   },
+
   webView: {
     flex: 1,
     backgroundColor: '#080b12',
   },
+
+  createButton: {
+    position: 'absolute',
+    right: 20,
+    bottom: 25,
+    height: 52,
+    paddingHorizontal: 21,
+    borderRadius: 28,
+    backgroundColor: '#2563eb',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    elevation: 8,
+    zIndex: 10,
+  },
+
+  createButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -266,10 +311,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#080b12',
     gap: 12,
   },
+
   loadingText: {
     color: '#dbeafe',
     fontSize: 14,
   },
+
   errorOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -277,6 +324,7 @@ const styles = StyleSheet.create({
     padding: 28,
     backgroundColor: '#080b12',
   },
+
   errorTitle: {
     color: '#ffffff',
     fontSize: 19,
@@ -284,6 +332,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 10,
   },
+
   errorText: {
     color: '#aab4c5',
     fontSize: 14,
@@ -291,12 +340,14 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     marginBottom: 22,
   },
+
   retryButton: {
     backgroundColor: '#2563eb',
     borderRadius: 10,
     paddingHorizontal: 22,
     paddingVertical: 13,
   },
+
   retryButtonText: {
     color: '#ffffff',
     fontWeight: '700',
