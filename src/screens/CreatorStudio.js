@@ -57,22 +57,8 @@ const screenShareRef = useRef(false);
   // ==========================================
 
   async function iniciarTransmissao() {
-if (Platform.OS === 'android') {
-  const permissao = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-    {
-      title: 'Acesso ao microfone',
-      message: 'O EyesCode precisa acessar seu microfone para transmitir o áudio da sua live.',
-      buttonPositive: 'Permitir',
-      buttonNegative: 'Cancelar',
-    }
-  );
-
-  if (permissao !== PermissionsAndroid.RESULTS.GRANTED) {
-    throw new Error(
-      'A transmissão precisa de autorização para acessar o microfone.'
-    );
-  }
+if (carregando || aoVivo || liveIdRef.current || encerrandoRef.current) {
+  return;
 }
     if (!accessToken) {
       Alert.alert(
@@ -97,7 +83,23 @@ if (Platform.OS === 'android') {
     let room = null;
 
     try {
-
+if (Platform.OS === 'android') {
+  const permissao = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    {
+      title: 'Acesso ao microfone',
+      message: 'O EyesCode precisa acessar seu microfone para transmitir o áudio da sua live.',
+      buttonPositive: 'Permitir',
+      buttonNegative: 'Cancelar',
+    }
+  );
+  
+  if (permissao !== PermissionsAndroid.RESULTS.GRANTED) {
+    throw new Error(
+      'A transmissão precisa de autorização para acessar o microfone.'
+    );
+  }
+}
       // 1. Criar live no Supabase
 
       liveCriada = await iniciarLive(accessToken, {
