@@ -14,17 +14,18 @@ import {
 
 import WebViewScreen from '../screens/WebViewScreen';
 
-
 export default function AppNavigator({ pushToken }) {
   const [screen, setScreen] = useState('home');
   const [session, setSession] = useState(null);
-const CreatorStudio =
-  screen === 'creator' ?
-  require('../screens/CreatorStudio').default :
-  null;
+
+  // Carregar CreatorStudio somente quando necessário
+  const CreatorStudio =
+    screen === 'creator'
+      ? require('../screens/CreatorStudio').default
+      : null;
+
   // Receber sessão enviada pela WebView
   function handleSessionReceived(data) {
-
     if (!data?.access_token) {
       Alert.alert(
         'Login necessário',
@@ -34,10 +35,7 @@ const CreatorStudio =
       return;
     }
 
-    // Guardar token somente em memória
     setSession(data);
-
-    // Abrir Creator Studio
     setScreen('creator');
   }
 
@@ -55,7 +53,7 @@ const CreatorStudio =
       >
         <View style={styles.container}>
 
-          {/* TELA PRINCIPAL */}
+          {/* TELA PRINCIPAL / WEBVIEW */}
           <View
             style={[
               styles.screen,
@@ -96,11 +94,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#080b12',
   },
 
+  // Não usar absoluteFillObject.
+  // Cada tela ocupa o espaço disponível pelo Flexbox.
   screen: {
-    ...StyleSheet.absoluteFillObject,
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
   },
 
   hidden: {
-    opacity: 0,
+    display: 'none',
   },
 });

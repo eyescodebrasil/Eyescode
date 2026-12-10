@@ -4,10 +4,10 @@
     "slug": "app-eyescode",
     "version": "1.0.6",
     "orientation": "portrait",
-    "icon": "./assets/eyescode-app-icon.png",
+    "icon": "./assets/splash-icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
-      "image": "./assets/eyescode-app-icon.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#080b12"
     },
@@ -30,7 +30,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/eyescode-app-icon.png",
+          "icon": "./assets/splash-icon.png",
           "color": "#1685ff"
         }
       ],
