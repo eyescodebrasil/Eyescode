@@ -1,17 +1,55 @@
 
 import { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+import {
+  Alert,
+  View,
+  StyleSheet
+} from 'react-native';
+
+import {
+  SafeAreaProvider,
+  SafeAreaView
+} from 'react-native-safe-area-context';
 
 import WebViewScreen from '../screens/WebViewScreen';
 import CreatorStudio from '../screens/CreatorStudio';
 
 export default function AppNavigator({ pushToken }) {
   const [screen, setScreen] = useState('home');
+  const [session, setSession] = useState(null);
+
+  // Receber sessão enviada pela WebView
+  function handleSessionReceived(data) {
+
+    if (!data?.access_token) {
+      Alert.alert(
+        'Login necessário',
+        'Entre na sua conta EyesCode antes de acessar o Creator Studio.'
+      );
+
+      return;
+    }
+
+    // Guardar token somente em memória
+    setSession(data);
+
+    // Abrir Creator Studio
+    setScreen('creator');
+  }
+
+  // Voltar para a WebView
+  function voltarParaHome() {
+    setScreen('home');
+    setSession(null);
+  }
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView
+        style={styles.safeArea}
+        edges={['top', 'bottom']}
+      >
         <View style={styles.container}>
 
           {/* TELA PRINCIPAL */}
@@ -24,7 +62,7 @@ export default function AppNavigator({ pushToken }) {
           >
             <WebViewScreen
               pushToken={pushToken}
-              onOpenCreator={() => setScreen('creator')}
+              onSessionReceived={handleSessionReceived}
             />
           </View>
 
@@ -32,7 +70,8 @@ export default function AppNavigator({ pushToken }) {
           {screen === 'creator' && (
             <View style={styles.screen}>
               <CreatorStudio
-                onBack={() => setScreen('home')}
+                session={session}
+                onBack={voltarParaHome}
               />
             </View>
           )}

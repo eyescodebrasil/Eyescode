@@ -36,10 +36,14 @@ function isInternalUrl(rawUrl) {
   }
 }
 
-export default function WebViewScreen({ pushToken, onOpenCreator }) {
+export default function WebViewScreen({
+  pushToken,
+  onOpenCreator,
+  onSessionReceived
+}) {
   const webViewRef = useRef(null);
   const loadingTimeoutRef = useRef(null);
-
+const pendingSessionRequestRef = useRef(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -81,6 +85,62 @@ export default function WebViewScreen({ pushToken, onOpenCreator }) {
     `;
 
     webViewRef.current.injectJavaScript(script);
+  }
+
+  // Solicitar sessão autenticada do Supabase ao site
+  function solicitarSessao() {
+    if (!webViewRef.current) return;
+
+    const requestId =
+      `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const requestId =
+  `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    const script = `
+      (function() {
+        window.dispatchEvent(
+          new CustomEvent('eyescodeNativeSessionRequest', {
+            detail: {
+              requestId: ${JSON.stringify(requestId)}
+            }
+          })
+        );
+      })();
+
+      true;
+    `;
+
+    webViewRef.current.injectJavaScript(script);
+
+    return requestId;
+  }
+
+  // Receber resposta da sessão enviada pelo site
+  function handleWebViewMessage(event) {
+    try {
+      const mensagem = JSON.parse(event.nativeEvent.data);
+
+      if (mensagem.type !== 'EYESCODE_SESSION_RESPONSE') return;
+
+      if (
+        mensagem.requestId !== pendingSessionRequestRef.current
+      ) return;
+
+      pendingSessionRequestRef.current = null;
+
+      if (!mensagem.authenticated || !mensagem.access_token) {
+        onSessionReceived?.(null);
+        return;
+      }
+
+      onSessionReceived?.({
+        access_token: mensagem.access_token,
+        expires_at: mensagem.expires_at
+      });
+
+    } catch (error) {
+      console.warn('Erro ao receber sessão do site:', error);
+    }
   }
 
   useEffect(() => {
@@ -169,7 +229,7 @@ export default function WebViewScreen({ pushToken, onOpenCreator }) {
             onNavigationStateChange={(navigationState) => {
               setCanGoBack(navigationState.canGoBack);
             }}
-
+onMessage={handleWebViewMessage}
             onLoadStart={() => {
               setLoading(true);
               setHasError(false);
@@ -224,7 +284,7 @@ export default function WebViewScreen({ pushToken, onOpenCreator }) {
           {/* BOTÃO NATIVO CRIAR */}
           <Pressable
             style={styles.createButton}
-            onPress={onOpenCreator}
+         onPress={solicitarSessao}
           >
             <Ionicons name="add" size={23} color="#ffffff" />
 
