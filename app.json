@@ -29,8 +29,16 @@
       ],
       "expo-web-browser",
       "expo-status-bar",
-      "@livekit/react-native-expo-plugin",
-      "@config-plugins/react-native-webrtc"
+[
+  "@livekit/react-native-expo-plugin",
+  {
+    "android": {
+      "audioType": "communication",
+      "enableScreenShareService": true
+    }
+  }
+],
+"@config-plugins/react-native-webrtc"
     ],
     "extra": {
       "eas": {
