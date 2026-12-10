@@ -91,8 +91,7 @@ const pendingSessionRequestRef = useRef(null);
   function solicitarSessao() {
     if (!webViewRef.current) return;
 
-    const requestId =
-      `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
     const requestId =
   `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
