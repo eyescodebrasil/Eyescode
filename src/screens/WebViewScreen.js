@@ -14,22 +14,23 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-} from 'react-native-safe-area-context';
-
 import { WebView } from 'react-native-webview';
 
 const HOME_URL = 'https://eyescodebr.com/';
-const INTERNAL_HOSTS = ['eyescodebr.com', 'eyescode.com.br'];
+
+const INTERNAL_HOSTS = [
+  'eyescodebr.com',
+  'eyescode.com.br',
+];
 
 function isInternalUrl(rawUrl) {
   try {
     const hostname = new URL(rawUrl).hostname.toLowerCase();
 
     return INTERNAL_HOSTS.some(
-      (host) => hostname === host || hostname.endsWith(`.${host}`)
+      (host) =>
+        hostname === host ||
+        hostname.endsWith(`.${host}`)
     );
   } catch (_error) {
     return false;
@@ -38,15 +39,19 @@ function isInternalUrl(rawUrl) {
 
 export default function WebViewScreen({
   pushToken,
-  onOpenCreator,
-  onSessionReceived
+  onSessionReceived,
 }) {
   const webViewRef = useRef(null);
   const loadingTimeoutRef = useRef(null);
-const pendingSessionRequestRef = useRef(null);
+  const pendingSessionRequestRef = useRef(null);
+
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+
+  // ==========================================
+  // CONTROLE DE CARREGAMENTO
+  // ==========================================
 
   function clearLoadingTimeout() {
     if (loadingTimeoutRef.current) {
@@ -64,7 +69,10 @@ const pendingSessionRequestRef = useRef(null);
     }, 15000);
   }
 
-  // Enviar token do Expo para o site
+  // ==========================================
+  // ENVIAR TOKEN PUSH PARA O SITE
+  // ==========================================
+
   function enviarTokenParaSite() {
     if (!pushToken || !webViewRef.current) return;
 
@@ -87,13 +95,17 @@ const pendingSessionRequestRef = useRef(null);
     webViewRef.current.injectJavaScript(script);
   }
 
-  // Solicitar sessão autenticada do Supabase ao site
+  // ==========================================
+  // SOLICITAR SESSÃO AUTENTICADA
+  // ==========================================
+
   function solicitarSessao() {
     if (!webViewRef.current) return;
 
-
     const requestId =
-  `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    pendingSessionRequestRef.current = requestId;
 
     const script = `
       (function() {
@@ -114,16 +126,23 @@ const pendingSessionRequestRef = useRef(null);
     return requestId;
   }
 
-  // Receber resposta da sessão enviada pelo site
+  // ==========================================
+  // RECEBER RESPOSTA DA WEBVIEW
+  // ==========================================
+
   function handleWebViewMessage(event) {
     try {
       const mensagem = JSON.parse(event.nativeEvent.data);
 
-      if (mensagem.type !== 'EYESCODE_SESSION_RESPONSE') return;
+      if (mensagem.type !== 'EYESCODE_SESSION_RESPONSE') {
+        return;
+      }
 
       if (
         mensagem.requestId !== pendingSessionRequestRef.current
-      ) return;
+      ) {
+        return;
+      }
 
       pendingSessionRequestRef.current = null;
 
@@ -134,19 +153,30 @@ const pendingSessionRequestRef = useRef(null);
 
       onSessionReceived?.({
         access_token: mensagem.access_token,
-        expires_at: mensagem.expires_at
+        expires_at: mensagem.expires_at,
       });
 
     } catch (error) {
-      console.warn('Erro ao receber sessão do site:', error);
+      console.warn(
+        'Erro ao receber sessão do site:',
+        error
+      );
     }
   }
+
+  // ==========================================
+  // ATUALIZAR TOKEN QUANDO DISPONÍVEL
+  // ==========================================
 
   useEffect(() => {
     if (pushToken) {
       enviarTokenParaSite();
     }
   }, [pushToken]);
+
+  // ==========================================
+  // BOTÃO VOLTAR DO ANDROID
+  // ==========================================
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -166,6 +196,10 @@ const pendingSessionRequestRef = useRef(null);
       clearLoadingTimeout();
     };
   }, [canGoBack]);
+
+  // ==========================================
+  // NAVEGAÇÃO
+  // ==========================================
 
   function handleNavigation(request) {
     const { url, isTopFrame } = request;
@@ -188,21 +222,35 @@ const pendingSessionRequestRef = useRef(null);
     }
 
     Linking.openURL(url).catch((error) => {
-      console.warn('Não foi possível abrir o link externo:', error);
+      console.warn(
+        'Não foi possível abrir o link externo:',
+        error
+      );
     });
 
     return false;
   }
+
+  // ==========================================
+  // NOVAS JANELAS
+  // ==========================================
 
   function handleOpenWindow(event) {
     const url = event?.nativeEvent?.targetUrl;
 
     if (url) {
       Linking.openURL(url).catch((error) => {
-        console.warn('Não foi possível abrir a nova janela:', error);
+        console.warn(
+          'Não foi possível abrir a nova janela:',
+          error
+        );
       });
     }
   }
+
+  // ==========================================
+  // RECARREGAR SITE
+  // ==========================================
 
   function retryLoading() {
     setHasError(false);
@@ -210,122 +258,187 @@ const pendingSessionRequestRef = useRef(null);
     webViewRef.current?.reload();
   }
 
+  // ==========================================
+  // INTERFACE
+  // ==========================================
+
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar barStyle="light-content" backgroundColor="#080b12" />
+    <View style={styles.safeArea}>
 
-        <View style={styles.container}>
-          <WebView
-            ref={webViewRef}
-            source={{ uri: HOME_URL }}
-            userAgent="Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 EyesCodeApp/1.0.0"
-            style={styles.webView}
-            originWhitelist={['https://*', 'http://*']}
-            onShouldStartLoadWithRequest={handleNavigation}
-            onOpenWindow={handleOpenWindow}
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor="#080b12"
+      />
 
-            onNavigationStateChange={(navigationState) => {
-              setCanGoBack(navigationState.canGoBack);
-            }}
-onMessage={handleWebViewMessage}
-            onLoadStart={() => {
-              setLoading(true);
-              setHasError(false);
-              startLoadingTimeout();
-            }}
+      <View style={styles.container}>
 
-            onLoadProgress={({ nativeEvent }) => {
-              if (nativeEvent.progress >= 0.9) {
-                setLoading(false);
-                clearLoadingTimeout();
-              }
-            }}
+        <WebView
+          ref={webViewRef}
+          source={{ uri: HOME_URL }}
 
-            onLoadEnd={() => {
-              clearLoadingTimeout();
+          // Deixa o Android fornecer o User-Agent nativo da WebView.
+          // Um User-Agent fixo pode fazer o site detectar incorretamente
+          // a versão do navegador/dispositivo.
+          style={styles.webView}
+
+          originWhitelist={[
+            'https://*',
+            'http://*',
+          ]}
+
+          onShouldStartLoadWithRequest={handleNavigation}
+          onOpenWindow={handleOpenWindow}
+
+          onNavigationStateChange={(navigationState) => {
+            setCanGoBack(navigationState.canGoBack);
+          }}
+
+          onMessage={handleWebViewMessage}
+
+          onLoadStart={() => {
+            setLoading(true);
+            setHasError(false);
+            startLoadingTimeout();
+          }}
+
+          onLoadProgress={({ nativeEvent }) => {
+            if (nativeEvent.progress >= 0.9) {
               setLoading(false);
-              enviarTokenParaSite();
-            }}
-
-            onHttpError={({ nativeEvent }) => {
-              console.warn(
-                'Erro HTTP na WebView:',
-                nativeEvent.statusCode,
-                nativeEvent.url
-              );
-
               clearLoadingTimeout();
-              setLoading(false);
-            }}
+            }
+          }}
 
-            onError={({ nativeEvent }) => {
-              console.warn('Erro na WebView:', nativeEvent);
-              clearLoadingTimeout();
-              setLoading(false);
-              setHasError(true);
-            }}
+          onLoadEnd={() => {
+            clearLoadingTimeout();
+            setLoading(false);
+            enviarTokenParaSite();
+          }}
 
-            javaScriptEnabled
-            domStorageEnabled
-            sharedCookiesEnabled
-            thirdPartyCookiesEnabled
-            allowsBackForwardNavigationGestures
-            allowsFullscreenVideo
-            mediaPlaybackRequiresUserAction={false}
-            javaScriptCanOpenWindowsAutomatically
-            setSupportMultipleWindows
-            mixedContentMode="never"
-            pullToRefreshEnabled
-            webviewDebuggingEnabled={__DEV__}
+          onHttpError={({ nativeEvent }) => {
+            console.warn(
+              'Erro HTTP na WebView:',
+              nativeEvent.statusCode,
+              nativeEvent.url
+            );
+
+            clearLoadingTimeout();
+            setLoading(false);
+          }}
+
+          onError={({ nativeEvent }) => {
+            console.warn(
+              'Erro na WebView:',
+              nativeEvent
+            );
+
+            clearLoadingTimeout();
+            setLoading(false);
+            setHasError(true);
+          }}
+
+          // Recupera a página se o processo interno do Android WebView cair.
+          onRenderProcessGone={({ nativeEvent }) => {
+            console.warn(
+              'Processo da WebView encerrado:',
+              nativeEvent
+            );
+
+            clearLoadingTimeout();
+            setHasError(true);
+            setLoading(false);
+
+            return true;
+          }}
+
+          onContentProcessDidTerminate={() => {
+            console.warn('Processo de conteúdo da WebView foi encerrado.');
+            webViewRef.current?.reload();
+          }}
+
+          javaScriptEnabled
+          domStorageEnabled
+          sharedCookiesEnabled
+          thirdPartyCookiesEnabled
+          allowsBackForwardNavigationGestures
+          allowsFullscreenVideo
+          mediaPlaybackRequiresUserAction={false}
+          javaScriptCanOpenWindowsAutomatically
+          setSupportMultipleWindows
+          mixedContentMode="never"
+          pullToRefreshEnabled
+          webviewDebuggingEnabled={__DEV__}
+        />
+
+        {/* BOTÃO NATIVO CRIAR */}
+
+        <Pressable
+          style={styles.createButton}
+          onPress={solicitarSessao}
+        >
+          <Ionicons
+            name="add"
+            size={23}
+            color="#ffffff"
           />
 
-          {/* BOTÃO NATIVO CRIAR */}
-          <Pressable
-            style={styles.createButton}
-         onPress={solicitarSessao}
-          >
-            <Ionicons name="add" size={23} color="#ffffff" />
+          <Text style={styles.createButtonText}>
+            Criar
+          </Text>
+        </Pressable>
 
-            <Text style={styles.createButtonText}>
-              Criar
+        {/* CARREGAMENTO */}
+
+        {loading && !hasError && (
+          <View style={styles.loadingOverlay}>
+
+            <ActivityIndicator
+              size="large"
+              color="#3b82f6"
+            />
+
+            <Text style={styles.loadingText}>
+              Carregando EyesCode...
             </Text>
-          </Pressable>
 
-          {loading && !hasError && (
-            <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="large" color="#3b82f6" />
+          </View>
+        )}
 
-              <Text style={styles.loadingText}>
-                Carregando EyesCode...
+        {/* ERRO DE CONEXÃO */}
+
+        {hasError && (
+          <View style={styles.errorOverlay}>
+
+            <Text style={styles.errorTitle}>
+              Não foi possível conectar
+            </Text>
+
+            <Text style={styles.errorText}>
+              Verifique sua conexão com a internet e tente novamente.
+            </Text>
+
+            <Pressable
+              style={styles.retryButton}
+              onPress={retryLoading}
+            >
+              <Text style={styles.retryButtonText}>
+                Tentar novamente
               </Text>
-            </View>
-          )}
+            </Pressable>
 
-          {hasError && (
-            <View style={styles.errorOverlay}>
-              <Text style={styles.errorTitle}>
-                Não foi possível conectar
-              </Text>
+          </View>
+        )}
 
-              <Text style={styles.errorText}>
-                Verifique sua conexão com a internet e tente novamente.
-              </Text>
-
-              <Pressable style={styles.retryButton} onPress={retryLoading}>
-                <Text style={styles.retryButtonText}>
-                  Tentar novamente
-                </Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-      </SafeAreaView>
-    </SafeAreaProvider>
+      </View>
+    </View>
   );
 }
 
+// ==========================================
+// ESTILOS
+// ==========================================
+
 const styles = StyleSheet.create({
+
   safeArea: {
     flex: 1,
     backgroundColor: '#080b12',
@@ -338,24 +451,27 @@ const styles = StyleSheet.create({
 
   webView: {
     flex: 1,
+    width: '100%',
+    height: '100%',
     backgroundColor: '#080b12',
   },
 
   createButton: {
-    position: 'absolute',
-    right: 20,
-    bottom: 25,
-    height: 52,
-    paddingHorizontal: 21,
-    borderRadius: 28,
-    backgroundColor: '#2563eb',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    elevation: 8,
-    zIndex: 10,
-  },
+  position: 'absolute',
+  right: 16,
+  bottom: 12,
+  height: 52,
+  minWidth: 112,
+  paddingHorizontal: 21,
+  borderRadius: 28,
+  backgroundColor: '#2563eb',
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 7,
+  elevation: 8,
+  zIndex: 10,
+},
 
   createButtonText: {
     color: '#ffffff',
@@ -412,4 +528,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
+
 });
