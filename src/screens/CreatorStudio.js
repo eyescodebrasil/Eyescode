@@ -285,7 +285,7 @@ room = new Room({
       maxFramerate: fpsFinal,
     },
     
-    degradationPreference: 'maintain-resolution',
+degradationPreference: 'maintain-framerate',
   },
 });
 
@@ -361,14 +361,7 @@ setStatus('Aguardando autorização da tela...');
 const alvoCaptura = RESOLUCOES[qualidade] || RESOLUCOES['720p'];
 
 const publicacaoTela = await room.localParticipant.setScreenShareEnabled(
-  true,
-  {
-    resolution: {
-      width: alvoCaptura.longo,
-      height: alvoCaptura.curto,
-      frameRate: fpsFinal,
-    },
-  }
+  true
 );
 
 // Limitar resolução, FPS e bitrate do vídeo enviado

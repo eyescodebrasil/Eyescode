@@ -73,20 +73,34 @@ async function registrarNotificacoes() {
 
 export default function App() {
   const [pushToken, setPushToken] = useState(null);
-  const [mostrarSplash, setMostrarSplash] = useState(true);
+
+  // Estado real do carregamento da WebView
+  const [carregandoApp, setCarregandoApp] = useState(true);
+
+  // Mantém o splash montado durante a animação de saída
+  const [splashMontado, setSplashMontado] = useState(true);
 
   useEffect(() => {
     registrarNotificacoes().then(setPushToken);
   }, []);
 
-  // O app carrega por baixo enquanto a tela de carregamento fica visível (5s)
   return (
     <View style={styles.root}>
-      <AppNavigator pushToken={pushToken} />
 
-      {mostrarSplash && (
-        <SplashOverlay onFinish={() => setMostrarSplash(false)} />
+      <AppNavigator
+        pushToken={pushToken}
+        onLoadingChange={setCarregandoApp}
+      />
+
+      {splashMontado && (
+        <View style={styles.splashLayer}>
+          <SplashOverlay
+            visible={carregandoApp}
+            onFinish={() => setSplashMontado(false)}
+          />
+        </View>
       )}
+
     </View>
   );
 }
@@ -95,5 +109,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#080b12',
+  },
+
+  splashLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 99999,
+    elevation: 99999,
   },
 });

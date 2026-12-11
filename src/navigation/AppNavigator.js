@@ -14,7 +14,7 @@ import {
 
 import WebViewScreen from '../screens/WebViewScreen';
 
-export default function AppNavigator({ pushToken }) {
+export default function AppNavigator({ pushToken, onLoadingChange }) {
   const [screen, setScreen] = useState('home');
   const [session, setSession] = useState(null);
 
@@ -64,6 +64,7 @@ export default function AppNavigator({ pushToken }) {
             <WebViewScreen
               pushToken={pushToken}
               onSessionReceived={handleSessionReceived}
+              onLoadingChange={onLoadingChange}
             />
           </View>
 
@@ -94,8 +95,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#080b12',
   },
 
-  // Não usar absoluteFillObject.
-  // Cada tela ocupa o espaço disponível pelo Flexbox.
   screen: {
     flex: 1,
     minHeight: 0,

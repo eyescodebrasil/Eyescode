@@ -41,15 +41,22 @@ function isInternalUrl(rawUrl) {
 export default function WebViewScreen({
   pushToken,
   onSessionReceived,
+  onLoadingChange,
 }) {
   const webViewRef = useRef(null);
   const loadingTimeoutRef = useRef(null);
   const pendingSessionRequestRef = useRef(null);
-
+const initialLoadFinishedRef = useRef(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-
+  
+function finalizarCarregamentoInicial() {
+  if (initialLoadFinishedRef.current) return;
+  
+  initialLoadFinishedRef.current = true;
+  onLoadingChange?.(false);
+}
   // ==========================================
   // CONTROLE DE CARREGAMENTO
   // ==========================================
@@ -61,14 +68,18 @@ export default function WebViewScreen({
     }
   }
 
-  function startLoadingTimeout() {
-    clearLoadingTimeout();
-
-    loadingTimeoutRef.current = setTimeout(() => {
-      setLoading(false);
-      loadingTimeoutRef.current = null;
-    }, 15000);
-  }
+function startLoadingTimeout() {
+  clearLoadingTimeout();
+  
+  loadingTimeoutRef.current = setTimeout(() => {
+    setLoading(false);
+    setHasError(true);
+    
+    finalizarCarregamentoInicial();
+    
+    loadingTimeoutRef.current = null;
+  }, 15000);
+}
 
   // ==========================================
   // ENVIAR TOKEN PUSH PARA O SITE
@@ -334,54 +345,66 @@ if (mensagem.type === 'EYESCODE_BRIDGE_DIAGNOSTIC') {
           }}
 
           onMessage={handleWebViewMessage}
+onLoadStart={() => {
+  setLoading(true);
+  setHasError(false);
 
-          onLoadStart={() => {
-            setLoading(true);
-            setHasError(false);
-            startLoadingTimeout();
-          }}
+  if (!initialLoadFinishedRef.current) {
+    onLoadingChange?.(true);
+  }
 
-          onLoadProgress={({ nativeEvent }) => {
-            if (nativeEvent.progress >= 0.9) {
-              setLoading(false);
-              clearLoadingTimeout();
-            }
-          }}
+  startLoadingTimeout();
+}}
 
-          onLoadEnd={() => {
-            clearLoadingTimeout();
-            setLoading(false);
-            enviarTokenParaSite();
-          }}
+onLoadProgress={({ nativeEvent }) => {
+  if (nativeEvent.progress >= 0.9) {
+    setLoading(false);
+  }
+}}
 
-          onHttpError={({ nativeEvent }) => {
-            console.warn(
-              'Erro HTTP na WebView:',
-              nativeEvent.statusCode,
-              nativeEvent.url
-            );
+onLoadEnd={() => {
+  clearLoadingTimeout();
+  setLoading(false);
+  enviarTokenParaSite();
 
-            clearLoadingTimeout();
-            setLoading(false);
-          }}
+  finalizarCarregamentoInicial();
+}}
 
-          onError={({ nativeEvent }) => {
-            console.warn(
-              'Erro na WebView:',
-              nativeEvent
-            );
+onHttpError={({ nativeEvent }) => {
+  console.warn(
+    'Erro HTTP na WebView:',
+    nativeEvent.statusCode,
+    nativeEvent.url
+  );
+}}
 
-            clearLoadingTimeout();
-            setLoading(false);
-            setHasError(true);
-          }}
+onError={({ nativeEvent }) => {
+  console.warn(
+    'Erro na WebView:',
+    nativeEvent
+  );
 
-          // Recupera a página se o processo interno do Android WebView cair.
-          onRenderProcessGone={({ nativeEvent }) => {
-            console.warn(
-              'Processo da WebView encerrado:',
-              nativeEvent
-            );
+  clearLoadingTimeout();
+  setLoading(false);
+  setHasError(true);
+
+  finalizarCarregamentoInicial();
+}}
+
+onRenderProcessGone={({ nativeEvent }) => {
+  console.warn(
+    'Processo da WebView encerrado:',
+    nativeEvent
+  );
+
+  clearLoadingTimeout();
+  setHasError(true);
+  setLoading(false);
+
+  finalizarCarregamentoInicial();
+
+  return true;
+}}
 
             clearLoadingTimeout();
             setHasError(true);
