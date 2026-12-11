@@ -2,7 +2,7 @@
   "expo": {
     "name": "EyesCode",
     "slug": "app-eyescode",
-    "version": "1.0.6",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/splash-icon.png",
     "userInterfaceStyle": "dark",
