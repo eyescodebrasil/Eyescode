@@ -12,7 +12,9 @@ import {
   Alert,
   ActivityIndicator,
   PermissionsAndroid,
-  Platform
+  Platform,
+  Dimensions,
+  PixelRatio
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -43,16 +45,150 @@ function inicializarLiveKit() {
   
   liveKitGlobalsRegistered = true;
 }
+
+// ==========================================
+// LIMITES DA TRANSMISSÃO
+// Máximo: 720p, 30 FPS e 5000 Kbps (5 Mbps)
+// ==========================================
+
+const LIVE_MAX_FPS = 30;
+const LIVE_MAX_BITRATE_KBPS = 5000;
+
+// Lado curto x lado longo de cada resolução (formato 16:9).
+// Funciona em retrato e paisagem.
+const RESOLUCOES = {
+  '360p': { curto: 360, longo: 640 },
+  '480p': { curto: 480, longo: 854 },
+  '720p': { curto: 720, longo: 1280 },
+};
+
+function calcularEscala(largura, altura, qualidade) {
+  const alvo = RESOLUCOES[qualidade] || RESOLUCOES['720p'];
+  const ladoCurto = Math.min(largura, altura);
+  const ladoLongo = Math.max(largura, altura);
+
+  return Math.max(1, ladoCurto / alvo.curto, ladoLongo / alvo.longo);
+}
+
+// A captura de tela no celular usa o tamanho real da tela.
+// Aqui reduzimos a imagem enviada para respeitar o limite escolhido.
+
+async function aplicarLimitesDeEnvio(
+  publication,
+  { qualidade, fps, bitrateKbps }
+) {
+  const track = publication?.track;
+  const sender = track?.sender;
+
+  if (
+    !sender?.getParameters ||
+    !sender?.setParameters
+  ) {
+    throw new Error(
+      'O dispositivo não disponibilizou o controle de qualidade do vídeo.'
+    );
+  }
+
+  const config =
+    track.mediaStreamTrack?.getSettings?.() || {};
+
+  let largura = config.width;
+  let altura = config.height;
+
+  if (!largura || !altura) {
+    const tela = Dimensions.get('screen');
+    const densidade = PixelRatio.get();
+
+    largura = tela.width * densidade;
+    altura = tela.height * densidade;
+  }
+
+  const alvo = RESOLUCOES[qualidade];
+
+  if (!alvo) {
+    throw new Error('Resolução selecionada inválida.');
+  }
+
+  const escala = calcularEscala(
+    largura,
+    altura,
+    qualidade
+  );
+
+  // Obter e alterar os parâmetros imediatamente.
+  const params = sender.getParameters();
+
+  if (!params.encodings || params.encodings.length === 0) {
+    throw new Error(
+      'O WebRTC não disponibilizou uma configuração de codificação.'
+    );
+  }
+
+  params.encodings.forEach((encoding) => {
+    encoding.scaleResolutionDownBy = escala;
+
+    encoding.maxFramerate = Math.min(
+      fps,
+      LIVE_MAX_FPS
+    );
+
+    encoding.maxBitrate =
+      Math.min(
+        bitrateKbps,
+        LIVE_MAX_BITRATE_KBPS
+      ) * 1000;
+  });
+
+  // Aplicar as configurações.
+  await sender.setParameters(params);
+
+  // Conferir o que foi aceito.
+  const confirmacao = sender.getParameters();
+  const encoding = confirmacao.encodings?.[0];
+
+  if (!encoding) {
+    throw new Error(
+      'Não foi possível confirmar os parâmetros do vídeo.'
+    );
+  }
+
+  if (
+    encoding.scaleResolutionDownBy == null ||
+    encoding.maxFramerate == null ||
+    encoding.maxBitrate == null
+  ) {
+    throw new Error(
+      'O dispositivo não confirmou todos os limites de transmissão.'
+    );
+  }
+
+  console.log('EYESCODE LIVE - LIMITES APLICADOS', {
+    resolucaoCapturada: `${largura}x${altura}`,
+    resolucaoAlvo: qualidade,
+    escala: encoding.scaleResolutionDownBy,
+    fps: encoding.maxFramerate,
+    bitrate: encoding.maxBitrate,
+  });
+
+  return true;
+}
+
 export default function CreatorStudio({ session, onBack }) {
 
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
   const [jogo, setJogo] = useState('');
+// ==========================================
+// CONFIGURAÇÕES DA TRANSMISSÃO
+// ==========================================
 
+const [qualidade, setQualidade] = useState('720p');
+const [fps, setFps] = useState(30);
+const [bitrate, setBitrate] = useState(2500);
   const [carregando, setCarregando] = useState(false);
   const [aoVivo, setAoVivo] = useState(false);
   const [status, setStatus] = useState('Pronto para transmitir');
-
+const [microfoneAtivo, setMicrofoneAtivo] = useState(true);
   const roomRef = useRef(null);
   const liveIdRef = useRef(null);
   const audioAtivoRef = useRef(false);
@@ -88,11 +224,15 @@ if (carregando || aoVivo || liveIdRef.current || encerrandoRef.current) {
     setCarregando(true);
     setStatus('Criando transmissão...');
 
+    // Garantir os limites máximos da live
+    const fpsFinal = Math.min(fps, LIVE_MAX_FPS);
+    const bitrateFinal = Math.min(bitrate, LIVE_MAX_BITRATE_KBPS);
+
     let liveCriada = null;
     let room = null;
 
     try {
-if (Platform.OS === 'android') {
+if (Platform.OS === 'android' && microfoneAtivo) {
   const permissao = await PermissionsAndroid.request(
     PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
     {
@@ -136,8 +276,18 @@ if (Platform.OS === 'android') {
 // 3. Inicializar ambiente WebRTC
 inicializarLiveKit();
 
-// 4. Criar sala LiveKit
-room = new Room();
+// 4. Criar sala LiveKit com qualidade personalizada
+
+room = new Room({
+  publishDefaults: {
+    screenShareEncoding: {
+      maxBitrate: bitrateFinal * 1000,
+      maxFramerate: fpsFinal,
+    },
+    
+    degradationPreference: 'maintain-resolution',
+  },
+});
 
       roomRef.current = room;
 // ==========================================
@@ -200,13 +350,45 @@ room.on(
       // 4. Ativar microfone
 
       setStatus('Ativando microfone...');
-await room.localParticipant.setMicrophoneEnabled(true);
+await room.localParticipant.setMicrophoneEnabled(
+  microfoneAtivo
+);
 
 // 5. Solicitar compartilhamento da tela
 
 setStatus('Aguardando autorização da tela...');
 
-await room.localParticipant.setScreenShareEnabled(true);
+const alvoCaptura = RESOLUCOES[qualidade] || RESOLUCOES['720p'];
+
+const publicacaoTela = await room.localParticipant.setScreenShareEnabled(
+  true,
+  {
+    resolution: {
+      width: alvoCaptura.longo,
+      height: alvoCaptura.curto,
+      frameRate: fpsFinal,
+    },
+  }
+);
+
+// Limitar resolução, FPS e bitrate do vídeo enviado
+try {
+  const publicacao =
+    publicacaoTela ||
+    room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
+
+  const aplicado = await aplicarLimitesDeEnvio(publicacao, {
+    qualidade,
+    fps: fpsFinal,
+    bitrateKbps: bitrateFinal,
+  });
+
+  if (!aplicado) {
+    console.warn('Não foi possível limitar a resolução da live neste dispositivo.');
+  }
+} catch (erroLimite) {
+  console.warn('Erro ao aplicar limites da live:', erroLimite);
+}
 
 // Só marcar como ativo depois que a solicitação for concluída
 screenShareRef.current = true;
@@ -217,10 +399,12 @@ screenShareRef.current = true;
 
       setStatus('Você está ao vivo!');
 
-      Alert.alert(
-        'Transmissão iniciada',
-        'Sua tela e seu microfone estão sendo compartilhados.'
-      );
+Alert.alert(
+  'Transmissão iniciada',
+  microfoneAtivo ?
+  'Sua tela e seu microfone estão sendo compartilhados.' :
+  'Sua tela está sendo compartilhada sem microfone.'
+);
 
     } catch (error) {
 
@@ -276,6 +460,45 @@ setAoVivo(false);
 
     }
   }
+// ==========================================
+// CONTROLE DO MICROFONE
+// ==========================================
+
+async function alternarMicrofone() {
+
+  const novoEstado = !microfoneAtivo;
+
+  // Antes de iniciar a transmissão
+  if (!roomRef.current || !aoVivo) {
+    setMicrofoneAtivo(novoEstado);
+    return;
+  }
+
+  // Durante a transmissão
+  try {
+
+    await roomRef.current.localParticipant
+      .setMicrophoneEnabled(novoEstado);
+
+    setMicrofoneAtivo(novoEstado);
+
+    setStatus(
+      novoEstado
+        ? 'Microfone ativado.'
+        : 'Microfone silenciado.'
+    );
+
+  } catch (error) {
+
+    console.error('Erro ao controlar microfone:', error);
+
+    Alert.alert(
+      'Erro no microfone',
+      'Não foi possível alterar o estado do microfone.'
+    );
+
+  }
+}
 
 // ==========================================
 // ENCERRAMENTO AUTOMÁTICO
@@ -591,73 +814,243 @@ async function finalizarTransmissao() {
         />
 
 
-        {/* COMPARTILHAMENTO */}
 
-        <Text style={styles.sectionTitle}>
-          Recursos da transmissão
+{/* ========================================== */}
+{/* CONFIGURAÇÕES DE QUALIDADE */}
+{/* ========================================== */}
+
+<Text style={styles.sectionTitle}>
+  Qualidade da transmissão
+</Text>
+
+<View style={styles.settingsCard}>
+
+  {/* RESOLUÇÃO */}
+
+  <View style={styles.settingsHeading}>
+    <View style={styles.settingsIcon}>
+      <Ionicons name="videocam-outline" size={21} color="#60a5fa" />
+    </View>
+
+    <View style={styles.settingsHeadingText}>
+      <Text style={styles.settingsTitle}>Resolução</Text>
+      <Text style={styles.settingsSubtitle}>
+        Defina a qualidade da imagem
+      </Text>
+    </View>
+  </View>
+
+  <View style={styles.choiceRow}>
+    {[
+      { label: '360p', value: '360p', detail: 'SD' },
+      { label: '480p', value: '480p', detail: 'SD+' },
+      { label: '720p', value: '720p', detail: 'HD' },
+    ].map((item) => (
+      <Pressable
+        key={item.value}
+        style={[
+          styles.choiceButton,
+          qualidade === item.value && styles.choiceButtonActive,
+        ]}
+        onPress={() => setQualidade(item.value)}
+        disabled={aoVivo || carregando}
+      >
+        <Text style={[
+          styles.choiceLabel,
+          qualidade === item.value && styles.choiceLabelActive,
+        ]}>
+          {item.label}
         </Text>
 
+        <Text style={[
+          styles.choiceDetail,
+          qualidade === item.value && styles.choiceDetailActive,
+        ]}>
+          {item.detail}
+        </Text>
 
-        <View style={styles.optionCard}>
-
-          <View style={styles.optionIcon}>
-            <Ionicons
-              name="phone-portrait-outline"
-              size={25}
-              color="#60a5fa"
-            />
-          </View>
-
-          <View style={styles.optionInfo}>
-
-            <Text style={styles.optionTitle}>
-              Tela do celular
-            </Text>
-
-            <Text style={styles.optionDescription}>
-              Compartilhamento da tela do dispositivo.
-            </Text>
-
-          </View>
-
+        {qualidade === item.value && (
           <Ionicons
             name="checkmark-circle"
-            size={22}
-            color={aoVivo ? '#22c55e' : '#65738a'}
+            size={15}
+            color="#60a5fa"
+            style={styles.choiceCheck}
           />
+        )}
+      </Pressable>
+    ))}
+  </View>
 
-        </View>
+  <View style={styles.settingsDivider} />
 
+  {/* FPS */}
 
-        <View style={styles.optionCard}>
+  <View style={styles.settingsHeading}>
+    <View style={styles.settingsIcon}>
+      <Ionicons name="speedometer-outline" size={21} color="#60a5fa" />
+    </View>
 
-          <View style={styles.optionIcon}>
-            <Ionicons
-              name="mic-outline"
-              size={25}
-              color="#60a5fa"
-            />
-          </View>
+    <View style={styles.settingsHeadingText}>
+      <Text style={styles.settingsTitle}>Taxa de quadros</Text>
+      <Text style={styles.settingsSubtitle}>
+        Fluidez da imagem (FPS)
+      </Text>
+    </View>
+  </View>
 
-          <View style={styles.optionInfo}>
+  <View style={styles.choiceRow}>
+    {[
+      { value: 15, detail: 'Economia' },
+      { value: 24, detail: 'Equilibrado' },
+      { value: 30, detail: 'Mais fluido' },
+    ].map((item) => (
+      <Pressable
+        key={item.value}
+        style={[
+          styles.choiceButton,
+          fps === item.value && styles.choiceButtonActive,
+        ]}
+        onPress={() => setFps(item.value)}
+        disabled={aoVivo || carregando}
+      >
+        <Text style={[
+          styles.choiceLabel,
+          fps === item.value && styles.choiceLabelActive,
+        ]}>
+          {item.value} FPS
+        </Text>
 
-            <Text style={styles.optionTitle}>
-              Microfone
-            </Text>
+        <Text style={[
+          styles.choiceDetail,
+          fps === item.value && styles.choiceDetailActive,
+        ]}>
+          {item.detail}
+        </Text>
 
-            <Text style={styles.optionDescription}>
-              Compartilhamento da sua voz.
-            </Text>
-
-          </View>
-
+        {fps === item.value && (
           <Ionicons
             name="checkmark-circle"
-            size={22}
-            color={aoVivo ? '#22c55e' : '#65738a'}
+            size={15}
+            color="#60a5fa"
+            style={styles.choiceCheck}
           />
+        )}
+      </Pressable>
+    ))}
+  </View>
 
-        </View>
+  <View style={styles.settingsDivider} />
+
+  {/* BITRATE */}
+
+  <View style={styles.settingsHeading}>
+    <View style={styles.settingsIcon}>
+      <Ionicons name="cellular-outline" size={21} color="#60a5fa" />
+    </View>
+
+    <View style={styles.settingsHeadingText}>
+      <Text style={styles.settingsTitle}>Bitrate de vídeo</Text>
+      <Text style={styles.settingsSubtitle}>
+        Limite de dados enviado por segundo
+      </Text>
+    </View>
+  </View>
+
+  <View style={styles.bitrateValueRow}>
+    <Text style={styles.bitrateValue}>
+      {(bitrate / 1000).toFixed(
+        bitrate % 1000 === 0 ? 0 : 1
+      )} Mbps
+    </Text>
+
+    <Text style={styles.bitrateKbps}>
+      {bitrate.toLocaleString('pt-BR')} Kbps
+    </Text>
+  </View>
+
+  <View style={styles.bitrateChoices}>
+    {[1000, 1500, 2000, 2500, 3000, 4000, 5000].map((value) => (
+      <Pressable
+        key={value}
+        style={[
+          styles.bitrateChip,
+          bitrate === value && styles.bitrateChipActive,
+        ]}
+        onPress={() => setBitrate(value)}
+        disabled={aoVivo || carregando}
+      >
+        <Text style={[
+          styles.bitrateChipText,
+          bitrate === value && styles.bitrateChipTextActive,
+        ]}>
+          {value >= 1000
+            ? `${value / 1000}M`
+            : `${value}K`}
+        </Text>
+      </Pressable>
+    ))}
+  </View>
+
+  {/* AVISO */}
+
+  <View style={styles.settingsHint}>
+    <Ionicons
+      name="information-circle-outline"
+      size={17}
+      color="#93a4bd"
+    />
+
+    <Text style={styles.settingsHintText}>
+      Configure a qualidade antes de iniciar sua transmissão.
+      Limite máximo das lives: 720p, 30 FPS e 5 Mbps.
+    </Text>
+  </View>
+
+</View>
+
+{/* ========================================== */}
+{/* RECURSOS DA TRANSMISSÃO */}
+{/* ========================================== */}
+
+<Text style={styles.sectionTitle}>
+  Recursos da transmissão
+</Text>
+
+
+<Pressable
+  style={styles.optionCard}
+  onPress={alternarMicrofone}
+  disabled={carregando}
+>
+  <View style={styles.optionIcon}>
+    <Ionicons
+      name="mic-outline"
+      size={25}
+      color="#60a5fa"
+    />
+  </View>
+
+  <View style={styles.optionInfo}>
+    <Text style={styles.optionTitle}>
+      Microfone
+    </Text>
+
+    <Text style={styles.optionDescription}>
+      {microfoneAtivo
+        ? 'Sua voz será transmitida.'
+        : 'Microfone desativado.'}
+    </Text>
+  </View>
+
+  <Ionicons
+    name={microfoneAtivo ? 'mic' : 'mic-off'}
+    size={23}
+    color={microfoneAtivo ? '#22c55e' : '#ef4444'}
+  />
+</Pressable>
+
+
+
 
 
         {/* STATUS */}
@@ -738,6 +1131,171 @@ async function finalizarTransmissao() {
 // ==========================================
 
 const styles = StyleSheet.create({
+
+settingsCard: {
+  backgroundColor: '#111a28',
+  borderWidth: 1,
+  borderColor: '#263348',
+  borderRadius: 18,
+  padding: 16,
+  marginBottom: 20,
+},
+
+settingsHeading: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  marginBottom: 14,
+},
+
+settingsIcon: {
+  width: 42,
+  height: 42,
+  borderRadius: 13,
+  backgroundColor: '#1b3454',
+  alignItems: 'center',
+  justifyContent: 'center',
+  marginRight: 12,
+},
+
+settingsHeadingText: {
+  flex: 1,
+},
+
+settingsTitle: {
+  color: '#ffffff',
+  fontSize: 14,
+  fontWeight: '800',
+},
+
+settingsSubtitle: {
+  color: '#8995a8',
+  fontSize: 11,
+  marginTop: 4,
+},
+
+choiceRow: {
+  flexDirection: 'row',
+  gap: 8,
+},
+
+choiceButton: {
+  flex: 1,
+  minHeight: 66,
+  backgroundColor: '#151f2e',
+  borderWidth: 1,
+  borderColor: '#29384d',
+  borderRadius: 12,
+  alignItems: 'center',
+  justifyContent: 'center',
+  paddingVertical: 9,
+  paddingHorizontal: 4,
+  position: 'relative',
+},
+
+choiceButtonActive: {
+  backgroundColor: '#142b49',
+  borderColor: '#2878ed',
+},
+
+choiceLabel: {
+  color: '#d7e0ed',
+  fontSize: 14,
+  fontWeight: '800',
+},
+
+choiceLabelActive: {
+  color: '#75b2ff',
+},
+
+choiceDetail: {
+  color: '#78879d',
+  fontSize: 10,
+  marginTop: 4,
+},
+
+choiceDetailActive: {
+  color: '#a8cfff',
+},
+
+choiceCheck: {
+  position: 'absolute',
+  top: 5,
+  right: 5,
+},
+
+settingsDivider: {
+  height: 1,
+  backgroundColor: '#263348',
+  marginVertical: 18,
+},
+
+bitrateValueRow: {
+  flexDirection: 'row',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  marginBottom: 12,
+},
+
+bitrateValue: {
+  color: '#ffffff',
+  fontSize: 25,
+  fontWeight: '900',
+},
+
+bitrateKbps: {
+  color: '#91a1b8',
+  fontSize: 11,
+  fontWeight: '600',
+},
+
+bitrateChoices: {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  gap: 8,
+},
+
+bitrateChip: {
+  minWidth: 55,
+  paddingHorizontal: 11,
+  paddingVertical: 10,
+  borderRadius: 10,
+  backgroundColor: '#151f2e',
+  borderWidth: 1,
+  borderColor: '#29384d',
+  alignItems: 'center',
+},
+
+bitrateChipActive: {
+  backgroundColor: '#142b49',
+  borderColor: '#2878ed',
+},
+
+bitrateChipText: {
+  color: '#c4cfde',
+  fontSize: 12,
+  fontWeight: '800',
+},
+
+bitrateChipTextActive: {
+  color: '#75b2ff',
+},
+
+settingsHint: {
+  flexDirection: 'row',
+  alignItems: 'flex-start',
+  backgroundColor: '#172232',
+  borderRadius: 10,
+  padding: 11,
+  marginTop: 16,
+  gap: 8,
+},
+
+settingsHintText: {
+  color: '#93a4bd',
+  fontSize: 10,
+  lineHeight: 16,
+  flex: 1,
+},
 
   container: {
     flex: 1,

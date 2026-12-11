@@ -1,8 +1,9 @@
 
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View, StyleSheet } from 'react-native';
 
 import AppNavigator from './src/navigation/AppNavigator';
+import SplashOverlay from './src/components/SplashOverlay';
 
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -72,10 +73,27 @@ async function registrarNotificacoes() {
 
 export default function App() {
   const [pushToken, setPushToken] = useState(null);
+  const [mostrarSplash, setMostrarSplash] = useState(true);
 
   useEffect(() => {
     registrarNotificacoes().then(setPushToken);
   }, []);
 
-  return <AppNavigator pushToken={pushToken} />;
+  // O app carrega por baixo enquanto a tela de carregamento fica visível (5s)
+  return (
+    <View style={styles.root}>
+      <AppNavigator pushToken={pushToken} />
+
+      {mostrarSplash && (
+        <SplashOverlay onFinish={() => setMostrarSplash(false)} />
+      )}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#080b12',
+  },
+});
