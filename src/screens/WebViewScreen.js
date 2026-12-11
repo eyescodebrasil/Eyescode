@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Alert,
   BackHandler,
   Linking,
   Pressable,
@@ -99,32 +100,60 @@ export default function WebViewScreen({
   // SOLICITAR SESSÃO AUTENTICADA
   // ==========================================
 
-  function solicitarSessao() {
-    if (!webViewRef.current) return;
 
-    const requestId =
-      `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function solicitarSessao() {
+  console.log('[EYESCODE] Botão Criar pressionado.');
 
-    pendingSessionRequestRef.current = requestId;
-
-    const script = `
-      (function() {
-        window.dispatchEvent(
-          new CustomEvent('eyescodeNativeSessionRequest', {
-            detail: {
-              requestId: ${JSON.stringify(requestId)}
-            }
-          })
-        );
-      })();
-
-      true;
-    `;
-
-    webViewRef.current.injectJavaScript(script);
-
-    return requestId;
+  if (!webViewRef.current) {
+    Alert.alert('Erro', 'A WebView não está disponível.');
+    return;
   }
+
+  const requestId =
+    `eyescode-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+  pendingSessionRequestRef.current = requestId;
+
+  const script = `
+    (function() {
+      const diagnostic = {
+        type: 'EYESCODE_BRIDGE_DIAGNOSTIC',
+        requestId: ${JSON.stringify(requestId)},
+        nativeBridge: !!window.ReactNativeWebView,
+        sessionListener: !!window.__EYESCODE_SESSION_BRIDGE__
+      };
+
+      window.ReactNativeWebView?.postMessage(
+        JSON.stringify(diagnostic)
+      );
+
+      window.dispatchEvent(
+        new CustomEvent('eyescodeNativeSessionRequest', {
+          detail: {
+            requestId: ${JSON.stringify(requestId)}
+          }
+        })
+      );
+    })();
+
+    true;
+  `;
+
+  webViewRef.current.injectJavaScript(script);
+
+  // Evita deixar a solicitação pendurada indefinidamente.
+  setTimeout(() => {
+    if (pendingSessionRequestRef.current === requestId) {
+      pendingSessionRequestRef.current = null;
+
+      Alert.alert(
+        'Comunicação não concluída',
+        'O aplicativo não recebeu a resposta da sessão. Vamos verificar a comunicação com o site.'
+      );
+    }
+  }, 10000);
+}
+
 
   // ==========================================
   // RECEBER RESPOSTA DA WEBVIEW
@@ -133,7 +162,18 @@ export default function WebViewScreen({
   function handleWebViewMessage(event) {
     try {
       const mensagem = JSON.parse(event.nativeEvent.data);
-
+if (mensagem.type === 'EYESCODE_BRIDGE_DIAGNOSTIC') {
+  
+  console.log('[EYESCODE] Diagnóstico:', mensagem);
+  
+  Alert.alert(
+    'Diagnóstico da WebView',
+    `Ponte nativa: ${mensagem.nativeBridge ? 'OK' : 'FALHOU'}\n` +
+    `Listener Supabase: ${mensagem.sessionListener ? 'OK' : 'NÃO ENCONTRADO'}`
+  );
+  
+  return;
+}
       if (mensagem.type !== 'EYESCODE_SESSION_RESPONSE') {
         return;
       }
