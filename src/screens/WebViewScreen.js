@@ -391,6 +391,7 @@ onError={({ nativeEvent }) => {
   finalizarCarregamentoInicial();
 }}
 
+
 onRenderProcessGone={({ nativeEvent }) => {
   console.warn(
     'Processo da WebView encerrado:',
@@ -402,21 +403,13 @@ onRenderProcessGone={({ nativeEvent }) => {
   setLoading(false);
 
   finalizarCarregamentoInicial();
-
-  return true;
 }}
 
-            clearLoadingTimeout();
-            setHasError(true);
-            setLoading(false);
+onContentProcessDidTerminate={() => {
+  console.warn('Processo de conteúdo da WebView foi encerrado.');
+  webViewRef.current?.reload();
+}}
 
-            return true;
-          }}
-
-          onContentProcessDidTerminate={() => {
-            console.warn('Processo de conteúdo da WebView foi encerrado.');
-            webViewRef.current?.reload();
-          }}
 
           javaScriptEnabled
           domStorageEnabled
